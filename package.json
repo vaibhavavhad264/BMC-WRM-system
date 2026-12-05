@@ -4,7 +4,8 @@
   "private": true,
   "description": "Mumbai City Civic Water Resource Monitoring & Complaint Management System (MERN Prototype)",
   "scripts": {
-    "dev": "concurrently -n API,WEB -c cyan,blue \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "dev": "concurrently -n ML,API,WEB -c magenta,cyan,blue \"npm run ml\" \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "ml": "ml-service\\.venv\\Scripts\\python.exe -m uvicorn main:app --app-dir ml-service --host 127.0.0.1 --port 8000",
     "server": "npm --prefix server run dev",
     "client": "npm --prefix client run dev",
     "seed": "npm --prefix server run seed",

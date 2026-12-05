@@ -332,3 +332,115 @@ test('5. Mocked Email & SMS Notifications (0 real SMS consumed)', async () => {
     delete process.env.TWILIO_TRIAL_TEMPLATE_ID;
   }
 });
+
+test('6. ML Endpoints & Graceful Offline Fallback (Mocked FastAPI, 0 SMS/Email)', async () => {
+  const origFetch = global.fetch;
+  const origMlEnabled = process.env.ML_ENABLED;
+  const origMlUrl = process.env.ML_SERVICE_URL;
+
+  try {
+    // 6a. Graceful fallback when ML service is disabled
+    process.env.ML_ENABLED = 'false';
+    const disabledShortage = await req('GET', '/ml/shortage-risk?refresh=true');
+    assert.equal(disabledShortage.status, 200);
+    assert.equal(disabledShortage.data.available, false);
+
+    const disabledDemand = await req('GET', '/ml/demand-forecast?refresh=true');
+    assert.equal(disabledDemand.status, 200);
+    assert.equal(disabledDemand.data.available, false);
+
+    // 6b. Mocked FastAPI response through Express proxy endpoints
+    process.env.ML_ENABLED = 'true';
+    process.env.ML_SERVICE_URL = 'http://127.0.0.1:8000';
+    global.fetch = async (url, opts) => {
+      const target = String(url);
+      // Pass local Express API test requests through to the real in-process server
+      if (target.includes('/api/')) {
+        return origFetch(url, opts);
+      }
+      if (target.includes('/predict/shortage')) {
+        const body = JSON.parse(opts.body);
+        assert.ok(typeof body.reservoir_storage_pct === 'number');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            predicted_risk: 'Moderate Risk',
+            probabilities: { 'Low Risk': 0.1, 'Moderate Risk': 0.8, 'High Risk': 0.1 },
+            contributing_factors: ['storage_decreasing', 'rainfall_low'],
+            inputs_used: body,
+            predicted_at: new Date().toISOString(),
+            algorithm: 'DecisionTreeClassifier',
+            max_depth: 4,
+            disclaimer: 'Mocked ML disclaimer',
+          }),
+        };
+      }
+      if (target.includes('/predict/demand')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            predicted_demand_mld: 4312.5,
+            prev_month_demand_mld: 4260.0,
+            change_pct: 1.2,
+            unit: 'MLD',
+            inputs_used: {
+              month: 5,
+              prev_month_demand_mld: 4260.0,
+              avg_temp_c: 30.2,
+              monthly_rainfall_mm: 12.4,
+              weather_input_is_climate_estimate: true,
+            },
+            predicted_at: new Date().toISOString(),
+            algorithm: 'LinearRegression',
+            historical_series: [
+              { period: '2025-11', water_demand_mld: 4210.0, avg_temp_c: 27.8, monthly_rainfall_mm: 15.0 },
+              { period: '2025-12', water_demand_mld: 4260.0, avg_temp_c: 26.2, monthly_rainfall_mm: 2.0 },
+            ],
+            disclaimer: 'Mocked demand disclaimer',
+          }),
+        };
+      }
+      if (target.includes('/model-info')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            shortage_model: { loaded: true, algorithm: 'DecisionTreeClassifier', max_depth: 4 },
+            demand_model: { loaded: true, algorithm: 'LinearRegression' },
+          }),
+        };
+      }
+      // Fallback for Open-Meteo fetch inside getMumbaiWeather if invoked uncached
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          current: { temperature_2m: 29.0, rain: 0 },
+          daily: { time: [], precipitation_sum: [] },
+        }),
+      };
+    };
+
+    const shortageOk = await req('GET', '/ml/shortage-risk?refresh=true');
+    assert.equal(shortageOk.status, 200);
+    assert.equal(shortageOk.data.available, true);
+    assert.equal(shortageOk.data.predicted_risk, 'Moderate Risk');
+
+    const demandOk = await req('GET', '/ml/demand-forecast?refresh=true');
+    assert.equal(demandOk.status, 200);
+    assert.equal(demandOk.data.available, true);
+    assert.equal(demandOk.data.predicted_demand_mld, 4312.5);
+
+    const infoOk = await req('GET', '/ml/model-info');
+    assert.equal(infoOk.status, 200);
+    assert.equal(infoOk.data.available, true);
+  } finally {
+    global.fetch = origFetch;
+    if (origMlEnabled === undefined) delete process.env.ML_ENABLED;
+    else process.env.ML_ENABLED = origMlEnabled;
+    if (origMlUrl === undefined) delete process.env.ML_SERVICE_URL;
+    else process.env.ML_SERVICE_URL = origMlUrl;
+  }
+});

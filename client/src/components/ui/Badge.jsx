@@ -45,11 +45,13 @@ export function getStatusTone(status) {
   switch (status) {
     case 'Normal':
     case 'Low':
+    case 'Low Risk':
     case 'Resolved':
     case 'Within configured range':
       return 'normal';
     case 'Warning':
     case 'Moderate':
+    case 'Moderate Risk':
     case 'Verified':
     case 'In Progress':
     case 'Review required':
@@ -57,6 +59,7 @@ export function getStatusTone(status) {
       return 'warning';
     case 'Critical':
     case 'High':
+    case 'High Risk':
     case 'critical':
       return 'critical';
     case 'Rejected':

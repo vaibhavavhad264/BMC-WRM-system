@@ -19,6 +19,7 @@ import adminRoutes from './routes/admin.js';
 import weatherRoutes from './routes/weather.js';
 import notificationsRoutes from './routes/notifications.js';
 import integrationsRoutes from './routes/integrations.js';
+import mlRoutes from './routes/ml.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -65,6 +66,7 @@ export function createApp({ silent = false } = {}) {
   app.use('/api/admin', adminRoutes);
   app.use('/api/weather', weatherRoutes);
   app.use('/api/notifications', notificationsRoutes);
+  app.use('/api/ml', mlRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ message: 'API endpoint not found.' });

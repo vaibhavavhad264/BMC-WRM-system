@@ -16,6 +16,7 @@ import {
 } from 'recharts';
 import api from '../services/api';
 import DashboardLayout from '../layouts/DashboardLayout';
+import MlDemandForecastCard from '../components/MlDemandForecastCard';
 import { Button, Card, CardBody, CardHeader, EmptyState, Input, Select } from '../components/ui';
 import { exportReportCSV, exportReportPDF } from '../utils/exportUtils';
 import { getCategoryLabel } from '../utils/formatters';
@@ -141,6 +142,9 @@ export default function AnalyticsPage() {
 
       {/* Charts Grid */}
       <div className="grid lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-12 min-w-0">
+          <MlDemandForecastCard />
+        </div>
         <Card className="lg:col-span-5">
           <CardHeader
             title="Complaint Status Mix"

@@ -3,5 +3,7 @@ server/.env
 server/uploads/*
 !server/uploads/.gitkeep
 client/dist/
+ml-service/.venv/
+ml-service/__pycache__/
 .DS_Store
 *.log

@@ -30,6 +30,7 @@ import DashboardLayout from '../layouts/DashboardLayout';
 import ReservoirCard from '../components/ReservoirCard';
 import ReservoirTrendModal from '../components/ReservoirTrendModal';
 import RiskIndicatorCard from '../components/RiskIndicatorCard';
+import MlShortagePredictionCard from '../components/MlShortagePredictionCard';
 import WeatherMonitorSection from '../components/WeatherMonitorSection';
 import {
   Badge,
@@ -458,6 +459,7 @@ export default function DashboardPage() {
           <div className="grid lg:grid-cols-12 gap-6">
             <div className="lg:col-span-6 min-w-0 space-y-6">
               <RiskIndicatorCard risk={data?.shortageRisk} />
+              <MlShortagePredictionCard />
 
               <Card>
                 <CardHeader
