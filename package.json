@@ -1,0 +1,17 @@
+{
+  "name": "mumbai-water-resource-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mumbai City Civic Water Resource Monitoring & Complaint Management System (MERN Prototype)",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,blue \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "server": "npm --prefix server run dev",
+    "client": "npm --prefix client run dev",
+    "seed": "npm --prefix server run seed",
+    "test": "npm --prefix server test && npm --prefix client run validate:i18n",
+    "build": "npm --prefix client run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

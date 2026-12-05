@@ -1,0 +1,334 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import mongoose from 'mongoose';
+import dotenv from 'dotenv';
+import { createApp } from '../src/app.js';
+import { ensureSeeded } from '../src/seed/seedData.js';
+import { calculateSmsSegments, normalizeIndianPhone, sendSms } from '../src/services/smsService.js';
+import { sendEmail } from '../src/services/emailService.js';
+import { buildNotificationCopy, renderHtmlEmail } from '../src/services/notificationTemplates.js';
+
+dotenv.config();
+
+// Force isolated test database and disable real external SMS/Email during automated tests
+process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/mumbai_wrms_test';
+process.env.EMAIL_ENABLED = 'false';
+process.env.SMS_ENABLED = 'false';
+
+let server;
+let baseUrl;
+let citizenToken;
+let citizen2Token;
+let officerToken;
+let adminToken;
+let testSourceId;
+let createdComplaintId;
+let createdReadingId;
+let createdWardRecordId;
+
+async function req(method, path, body = null, token = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+
+test.before(async () => {
+  await mongoose.connect(process.env.MONGODB_URI);
+  await mongoose.connection.dropDatabase();
+  await ensureSeeded();
+  const app = createApp({ silent: true });
+  server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  baseUrl = `http://127.0.0.1:${addr.port}/api`;
+});
+
+test.after(async () => {
+  if (server) await new Promise((resolve) => server.close(resolve));
+  await mongoose.connection.dropDatabase();
+  await mongoose.disconnect();
+});
+
+test('1. Auth: Citizen registration prevents role escalation & login works for all 3 roles', async () => {
+  const reg = await req('POST', '/auth/register', {
+    name: 'Test Citizen',
+    email: 'test.citizen@example.com',
+    password: 'Password@123',
+    role: 'admin', // attempted escalation must be ignored
+    preferredLanguage: 'mr',
+  });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.data.user.role, 'citizen');
+  assert.equal(reg.data.user.preferredLanguage, 'mr');
+  citizen2Token = reg.data.token;
+
+  const badLogin = await req('POST', '/auth/login', {
+    email: 'aarav.mehta@citizen.demo',
+    password: 'WrongPassword',
+  });
+  assert.equal(badLogin.status, 401);
+
+  const cLogin = await req('POST', '/auth/login', {
+    email: 'aarav.mehta@citizen.demo',
+    password: 'Demo@123',
+  });
+  assert.equal(cLogin.status, 200);
+  assert.equal(cLogin.data.user.role, 'citizen');
+  citizenToken = cLogin.data.token;
+
+  const oLogin = await req('POST', '/auth/login', {
+    email: 'priya.kulkarni@waterdept.demo',
+    password: 'Demo@123',
+  });
+  assert.equal(oLogin.status, 200);
+  assert.equal(oLogin.data.user.role, 'officer');
+  officerToken = oLogin.data.token;
+
+  const aLogin = await req('POST', '/auth/login', {
+    email: 'admin@mumbaiwrms.demo',
+    password: 'Admin@123',
+  });
+  assert.equal(aLogin.status, 200);
+  assert.equal(aLogin.data.user.role, 'admin');
+  adminToken = aLogin.data.token;
+});
+
+test('2. Reference Inventory: 7 Reservoirs, 24 Wards, 7 Zones, and deletion protection', async () => {
+  const [srcRes, wardRes, zoneRes] = await Promise.all([
+    req('GET', '/sources'),
+    req('GET', '/wards'),
+    req('GET', '/zones'),
+  ]);
+  assert.equal(srcRes.status, 200);
+  assert.equal(srcRes.data.sources.length, 7);
+  assert.equal(srcRes.data.sources.some((s) => /powai/i.test(s.name)), false);
+  testSourceId = srcRes.data.sources[0]._id;
+
+  assert.equal(wardRes.status, 200);
+  assert.equal(wardRes.data.wards.length, 24);
+  assert.equal(zoneRes.status, 200);
+  assert.equal(zoneRes.data.zones.length, 7);
+
+  const delProtected = await req('DELETE', `/sources/${testSourceId}`, null, adminToken);
+  assert.equal(delProtected.status, 403);
+});
+
+test('3. End-to-End Complaint Workflow, RBAC, Privacy & Invalid Transitions', async () => {
+  // Officer cannot submit citizen complaint
+  const officerPost = await req(
+    'POST',
+    '/complaints',
+    { category: 'pipeline_leakage', wardCode: 'G/N', locality: 'Dadar', description: 'Leak' },
+    officerToken
+  );
+  assert.equal(officerPost.status, 403);
+
+  // Citizen submits complaint
+  const created = await req(
+    'POST',
+    '/complaints',
+    {
+      category: 'pipeline_leakage',
+      wardCode: 'G/N',
+      locality: 'Dadar TT Circle',
+      description: 'Automated test pipeline leak report',
+    },
+    citizenToken
+  );
+  assert.equal(created.status, 201);
+  assert.match(created.data.complaint.complaintCode, /^MWC-/);
+  createdComplaintId = created.data.complaint._id;
+
+  // Another citizen cannot access private complaint detail
+  const otherAccess = await req('GET', `/complaints/${createdComplaintId}`, null, citizen2Token);
+  assert.equal(otherAccess.status, 403);
+
+  // Public summary hides citizenId/email
+  const pub = await req('GET', '/complaints/public');
+  assert.equal(pub.status, 200);
+  assert.equal('citizenId' in pub.data.complaints[0], false);
+
+  // Invalid transition Submitted -> Resolved blocked
+  const invalidTrans = await req(
+    'PUT',
+    `/complaints/${createdComplaintId}/status`,
+    { status: 'Resolved' },
+    officerToken
+  );
+  assert.equal(invalidTrans.status, 400);
+
+  // Valid flow: Submitted -> Verified -> In Progress -> Resolved
+  for (const st of ['Verified', 'In Progress', 'Resolved']) {
+    const step = await req(
+      'PUT',
+      `/complaints/${createdComplaintId}/status`,
+      { status: st, note: `Moved to ${st}` },
+      officerToken
+    );
+    assert.equal(step.status, 200);
+    assert.equal(step.data.complaint.status, st);
+  }
+
+  // Rejection requires reason
+  const c2 = await req(
+    'POST',
+    '/complaints',
+    { category: 'low_supply', wardCode: 'A', locality: 'Fort', description: 'Test low supply' },
+    citizenToken
+  );
+  const badReject = await req(
+    'PUT',
+    `/complaints/${c2.data.complaint._id}/status`,
+    { status: 'Rejected' },
+    officerToken
+  );
+  assert.equal(badReject.status, 400);
+
+  const okReject = await req(
+    'PUT',
+    `/complaints/${c2.data.complaint._id}/status`,
+    { status: 'Rejected', rejectionReason: 'Duplicate report' },
+    officerToken
+  );
+  assert.equal(okReject.status, 200);
+});
+
+test('4. Reservoir, Ward Record, Quality CRUD, Analytics & Malformed IDs', async () => {
+  // Malformed ObjectId returns 400 instead of 500
+  const badId = await req('GET', '/complaints/not-a-valid-id', null, adminToken);
+  assert.equal(badId.status, 400);
+
+  // Officer adds source reading
+  const sr = await req(
+    'POST',
+    `/sources/${testSourceId}/readings`,
+    { value: 5100, unit: 'ML', percentage: 63.4, dataSource: 'manual', remarks: 'Test reading' },
+    officerToken
+  );
+  assert.equal(sr.status, 201);
+  createdReadingId = sr.data.reading._id;
+
+  // Citizen cannot delete source reading
+  const citDel = await req('DELETE', `/readings/${createdReadingId}`, null, citizenToken);
+  assert.equal(citDel.status, 403);
+
+  // Admin deletes reading
+  const admDel = await req('DELETE', `/readings/${createdReadingId}`, null, adminToken);
+  assert.equal(admDel.status, 200);
+
+  // Ward record CRUD
+  const wr = await req(
+    'POST',
+    '/ward-records',
+    { wardCode: 'B', period: '2026-12', metricType: 'supply', quantity: 112, unit: 'MLD' },
+    officerToken
+  );
+  assert.equal(wr.status, 201);
+  createdWardRecordId = wr.data.record._id;
+  const wrDel = await req('DELETE', `/ward-records/${createdWardRecordId}`, null, adminToken);
+  assert.equal(wrDel.status, 200);
+
+  // Quality reading flags review when turbidity > 5
+  const qr = await req(
+    'POST',
+    '/quality-readings',
+    { wardCode: 'G/N', samplingLocation: 'Test Standpost', pH: 7.2, turbidity: 6.5, tds: 150 },
+    officerToken
+  );
+  assert.equal(qr.status, 201);
+  assert.equal(qr.data.reading.reviewStatus, 'Review required');
+
+  // Analytics & Admin routes
+  const sum = await req('GET', '/analytics/summary');
+  assert.equal(sum.status, 200);
+  assert.ok(sum.data.shortageRisk.level);
+
+  const intgCitizen = await req('GET', '/admin/integrations', null, citizenToken);
+  assert.equal(intgCitizen.status, 403);
+  const intgAdmin = await req('GET', '/admin/integrations', null, adminToken);
+  assert.equal(intgAdmin.status, 200);
+});
+
+test('5. Mocked Email & SMS Notifications (0 real SMS consumed)', async () => {
+  // Phone normalization & segment calculation
+  assert.equal(normalizeIndianPhone('9876543210'), '+919876543210');
+  assert.equal(normalizeIndianPhone('12345'), '');
+  assert.equal(calculateSmsSegments('Mumbai Water: Complaint MWC-1 resolved.'), 1);
+  assert.ok(calculateSmsSegments('मुंबई जल: '.repeat(12)) >= 2);
+
+  // Disabled checks
+  const disabledSms = await sendSms({ toPhone: '+919876543210', body: 'Test', hasConsent: true });
+  assert.equal(disabledSms.status, 'disabled');
+
+  const disabledEmail = await sendEmail({ toEmail: 'a@b.com', subject: 'Test', htmlContent: '<p>Hi</p>' });
+  assert.equal(disabledEmail.status, 'disabled');
+
+  // Mocked provider responses
+  const origFetch = global.fetch;
+  process.env.EMAIL_ENABLED = 'true';
+  process.env.BREVO_API_KEY = 'xkeysib-mock-test';
+  process.env.EMAIL_FROM_ADDRESS = 'noreply@example.com';
+  process.env.SMS_ENABLED = 'true';
+  process.env.TWILIO_ACCOUNT_SID = 'ACmocktest';
+  process.env.TWILIO_AUTH_TOKEN = 'mocktoken';
+  process.env.TWILIO_PHONE_NUMBER = '+15005550006';
+
+  try {
+    global.fetch = async (url) => {
+      if (String(url).includes('brevo')) {
+        return { ok: true, status: 201, json: async () => ({ messageId: '<mock-id>' }) };
+      }
+      return { ok: true, status: 201, json: async () => ({ sid: 'SMmock999', status: 'queued' }) };
+    };
+
+    const html = renderHtmlEmail({
+      lang: 'hi',
+      recipientName: 'Aarav',
+      subject: 'Test',
+      bodyText: 'Test body',
+      refCode: 'MWC-2026-1001',
+      status: 'Resolved',
+    });
+    assert.ok(html.includes('समाधान हो गया'));
+
+    const emailOk = await sendEmail({ toEmail: 'a@b.com', toName: 'Aarav', subject: 'Test', htmlContent: html });
+    assert.equal(emailOk.status, 'accepted');
+
+    const mrSms = buildNotificationCopy('complaint_status', { complaintCode: 'MWC-1', wardCode: 'A', status: 'Verified' }, 'mr').sms;
+    const smsOk = await sendSms({ toPhone: '+919876543210', body: mrSms, hasConsent: true });
+    assert.equal(smsOk.status, 'accepted');
+
+    // Without consent, SMS must not send
+    const noConsent = await sendSms({ toPhone: '+919876543210', body: 'Test', hasConsent: false });
+    assert.equal(noConsent.status, 'disabled');
+
+    // WhatsApp Sandbox mode sends full custom text with whatsapp: prefix
+    let capturedBody = '';
+    global.fetch = async (_url, opts) => {
+      capturedBody = opts.body;
+      return { ok: true, status: 201, json: async () => ({ sid: 'SMwa123', status: 'queued' }) };
+    };
+    process.env.TWILIO_PHONE_NUMBER = 'whatsapp:+14155238886';
+    process.env.TWILIO_TRIAL_TEMPLATE_ID = 'sms_event_notifications';
+    const waRes = await sendSms({
+      toPhone: '+919876540000',
+      body: 'Mumbai Water: Custom alert test',
+      hasConsent: true,
+    });
+    assert.equal(waRes.status, 'accepted');
+    assert.ok(capturedBody.includes('To=whatsapp%3A%2B919876540000'));
+    assert.ok(capturedBody.includes('Mumbai+Water'));
+  } finally {
+    global.fetch = origFetch;
+    process.env.EMAIL_ENABLED = 'false';
+    process.env.SMS_ENABLED = 'false';
+    delete process.env.TWILIO_TRIAL_TEMPLATE_ID;
+  }
+});
