@@ -1,24 +1,8 @@
-import fs from 'fs';
-import path from 'path';
 import multer from 'multer';
-import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const uploadsDir = path.resolve(__dirname, '../../uploads');
-
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadsDir),
-  filename: (_req, file, cb) => {
-    const safeExt = path.extname(file.originalname).toLowerCase() || '.jpg';
-    const unique = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
-    cb(null, `complaint-${unique}${safeExt}`);
-  },
-});
+// Use memory storage so complaint images are persisted in MongoDB GridFS
+// instead of an ephemeral container filesystem that resets on cloud restarts.
+const storage = multer.memoryStorage();
 
 const allowedMime = new Set(['image/jpeg', 'image/png', 'image/webp']);
 

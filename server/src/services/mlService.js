@@ -48,6 +48,8 @@ async function pingMlHealth(baseUrl) {
 }
 
 export async function ensureMlServiceRunning({ initialDelayMs = 0 } = {}) {
+  // Never spawn local Windows/Python processes in cloud production builds
+  if (process.env.NODE_ENV === 'production') return false;
   if (process.env.ML_ENABLED === 'false' || isTestRuntime()) return false;
   const baseUrl = getMlBaseUrl();
   if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(baseUrl)) return false;
@@ -100,19 +102,33 @@ export async function ensureMlServiceRunning({ initialDelayMs = 0 } = {}) {
   return autoStartPromise;
 }
 
+function isLocalUrl(baseUrl) {
+  return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(baseUrl);
+}
+
 async function fetchFastApi(path, method, body) {
+  const baseUrl = getMlBaseUrl();
+  const configuredTimeout = Number(process.env.ML_TIMEOUT_MS || 0);
+  const timeoutMs = configuredTimeout > 0 ? configuredTimeout : isLocalUrl(baseUrl) ? 5000 : 25000;
+  const apiKey = (process.env.ML_SERVICE_API_KEY || '').trim();
+
+  const headers = { 'Content-Type': 'application/json' };
+  if (apiKey) headers['X-API-Key'] = apiKey;
+
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(`${getMlBaseUrl()}${path}`, {
+    const res = await fetch(`${baseUrl}${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
     if (!res.ok) {
       const errJson = await res.json().catch(() => ({}));
-      throw new Error(errJson.detail || `ML service HTTP ${res.status}`);
+      const err = new Error(errJson.detail || `ML service HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
     }
     return await res.json();
   } finally {
@@ -129,6 +145,15 @@ async function callFastApi(path, method = 'GET', body = null) {
   } catch (firstErr) {
     const started = await ensureMlServiceRunning();
     if (started) {
+      return await fetchFastApi(path, method, body);
+    }
+    // Single cold-start retry for hosted remote ML services waking from free-tier sleep
+    const isRemoteWakeable =
+      !isLocalUrl(getMlBaseUrl()) &&
+      !isTestRuntime() &&
+      (!firstErr.status || firstErr.status === 502 || firstErr.status === 503 || firstErr.status === 504);
+    if (isRemoteWakeable) {
+      await new Promise((r) => setTimeout(r, 2000));
       return await fetchFastApi(path, method, body);
     }
     throw firstErr;

@@ -9,11 +9,13 @@ Endpoints:
 """
 
 from datetime import datetime, timezone
+import os
 from pathlib import Path
+import secrets
 from typing import List, Optional
 import joblib
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -28,6 +30,15 @@ app = FastAPI(
 
 shortage_artifact = joblib.load(SHORTAGE_MODEL_PATH) if SHORTAGE_MODEL_PATH.exists() else None
 demand_artifact = joblib.load(DEMAND_MODEL_PATH) if DEMAND_MODEL_PATH.exists() else None
+
+
+def verify_api_key(x_api_key: Optional[str] = Header(default=None, alias="X-API-Key")):
+    """Enforce shared-secret authentication when ML_SERVICE_API_KEY is configured."""
+    expected = (os.getenv("ML_SERVICE_API_KEY") or "").strip()
+    if not expected:
+        return
+    if not x_api_key or not secrets.compare_digest(x_api_key.strip(), expected):
+        raise HTTPException(status_code=401, detail="Unauthorized ML service request.")
 
 
 class ShortageRequest(BaseModel):
@@ -75,6 +86,11 @@ def build_shortage_factors(req: ShortageRequest, prediction: str) -> List[str]:
     return factors
 
 
+@app.get("/")
+def root():
+    return {"status": "ok", "service": "Mumbai WRMS ML Service"}
+
+
 @app.get("/health")
 def health():
     return {
@@ -85,7 +101,7 @@ def health():
     }
 
 
-@app.post("/predict/shortage")
+@app.post("/predict/shortage", dependencies=[Depends(verify_api_key)])
 def predict_shortage(req: ShortageRequest):
     if shortage_artifact is None:
         raise HTTPException(status_code=503, detail="Shortage Decision Tree model is not trained/loaded.")
@@ -123,7 +139,7 @@ def predict_shortage(req: ShortageRequest):
     }
 
 
-@app.post("/predict/demand")
+@app.post("/predict/demand", dependencies=[Depends(verify_api_key)])
 def predict_demand(req: DemandRequest):
     if demand_artifact is None:
         raise HTTPException(status_code=503, detail="Demand Linear Regression model is not trained/loaded.")
@@ -175,7 +191,7 @@ def predict_demand(req: DemandRequest):
     }
 
 
-@app.get("/model-info")
+@app.get("/model-info", dependencies=[Depends(verify_api_key)])
 def model_info():
     return {
         "shortage_model": {
