@@ -16,7 +16,6 @@ import {
   CloudRain,
 } from 'lucide-react';
 import api from '../services/api';
-import { fetchMumbaiWeatherFallback } from '../utils/openMeteoClient';
 import { useAuth } from '../context/AuthContext';
 import BrandLogo from '../components/BrandLogo';
 import LanguageSwitcher from '../components/LanguageSwitcher';
@@ -33,20 +32,7 @@ export default function LandingPage() {
   useEffect(() => {
     api.get('/sources').then((res) => setSources(res.data.sources || [])).catch(() => {});
     api.get('/conservation-tips').then((res) => setTips((res.data.tips || []).slice(0, 3))).catch(() => {});
-    api
-      .get('/weather/mumbai')
-      .then(async (res) => {
-        if (res.data?.available) {
-          setWeather(res.data);
-        } else {
-          const fallback = await fetchMumbaiWeatherFallback().catch(() => null);
-          setWeather(fallback || res.data);
-        }
-      })
-      .catch(async () => {
-        const fallback = await fetchMumbaiWeatherFallback().catch(() => null);
-        if (fallback) setWeather(fallback);
-      });
+    api.get('/weather/mumbai').then((res) => setWeather(res.data)).catch(() => {});
   }, []);
 
   return (

@@ -10,7 +10,6 @@ import { formatDate, getCategoryLabel } from '../utils/formatters';
 export default function ComplaintDetailPage() {
   const { id } = useParams();
   const [complaint, setComplaint] = useState(null);
-  const [photoSrc, setPhotoSrc] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -21,37 +20,6 @@ export default function ComplaintDetailPage() {
       .catch((err) => setError(err.response?.data?.message || 'Unable to load complaint details.'))
       .finally(() => setLoading(false));
   }, [id]);
-
-  useEffect(() => {
-    let active = true;
-    let objectUrl = '';
-
-    if (!complaint?.photoUrl) {
-      setPhotoSrc('');
-      return undefined;
-    }
-
-    if (complaint.photoUrl.startsWith('/api/')) {
-      const apiPath = complaint.photoUrl.replace(/^\/api/, '');
-      api
-        .get(apiPath, { responseType: 'blob' })
-        .then((res) => {
-          if (!active) return;
-          objectUrl = URL.createObjectURL(res.data);
-          setPhotoSrc(objectUrl);
-        })
-        .catch(() => {
-          if (active) setPhotoSrc('');
-        });
-    } else {
-      setPhotoSrc(complaint.photoUrl);
-    }
-
-    return () => {
-      active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [complaint?.photoUrl]);
 
   return (
     <DashboardLayout
@@ -107,11 +75,11 @@ export default function ComplaintDetailPage() {
                     </div>
                   )}
 
-                  {photoSrc && (
+                  {complaint.photoUrl && (
                     <div className="space-y-1.5">
                       <div className="text-xs font-semibold text-ink">Citizen Uploaded Photograph</div>
                       <img
-                        src={photoSrc}
+                        src={complaint.photoUrl}
                         alt="Complaint evidence"
                         className="max-h-72 rounded-xl border border-line object-contain bg-slate-50"
                       />

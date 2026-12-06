@@ -3,14 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=20.0.0"
-  },
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "seed": "node src/seed/runSeed.js",
-    "init:prod": "node src/seed/initProd.js",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {

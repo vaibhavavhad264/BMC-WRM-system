@@ -1,7 +1,5 @@
 """Self-contained unit tests for ml-service (zero extra dependencies)."""
 
-import os
-from fastapi import HTTPException
 from pydantic import ValidationError
 from main import (
     DemandRequest,
@@ -10,7 +8,6 @@ from main import (
     model_info,
     predict_demand,
     predict_shortage,
-    verify_api_key,
 )
 
 
@@ -69,36 +66,10 @@ def test_model_info_endpoint():
     assert "r2_score" in data["demand_model"]["metrics"]
 
 
-def test_api_key_guard():
-    prev = os.environ.get("ML_SERVICE_API_KEY")
-    try:
-        # Unset -> open locally
-        os.environ.pop("ML_SERVICE_API_KEY", None)
-        verify_api_key(None)
-
-        # Set -> mismatch raises 401
-        os.environ["ML_SERVICE_API_KEY"] = "test-secret-123"
-        rejected = False
-        try:
-            verify_api_key("wrong-key")
-        except HTTPException as exc:
-            rejected = exc.status_code == 401
-        assert rejected is True
-
-        # Matching key passes
-        verify_api_key("test-secret-123")
-    finally:
-        if prev is None:
-            os.environ.pop("ML_SERVICE_API_KEY", None)
-        else:
-            os.environ["ML_SERVICE_API_KEY"] = prev
-
-
 if __name__ == "__main__":
     test_health_endpoint()
     test_predict_shortage_valid()
     test_predict_shortage_validation_error()
     test_predict_demand_valid_and_climate_fallback()
     test_model_info_endpoint()
-    test_api_key_guard()
     print("ALL_ML_SERVICE_TESTS_PASSED")

@@ -27,29 +27,19 @@ const __dirname = path.dirname(__filename);
 export function createApp({ silent = false } = {}) {
   const app = express();
 
-  // Trust first reverse-proxy hop (Render/Vercel) so express-rate-limit identifies client IPs safely
-  app.set('trust proxy', 1);
-
-  const rawOrigins = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    process.env.CLIENT_ORIGIN || '',
-    process.env.CLIENT_URL || '',
-    process.env.APP_BASE_URL || '',
-  ]
-    .join(',')
-    .split(',')
-    .map((s) => s.trim().replace(/\/+$/, ''))
-    .filter(Boolean);
-
-  const allowedOrigins = new Set(rawOrigins);
+  const allowedOrigins = new Set(
+    [
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      ...(process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',').map((s) => s.trim()) : []),
+    ].filter(Boolean)
+  );
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(
     cors({
       origin: (origin, cb) => {
-        const normalized = origin ? origin.replace(/\/+$/, '') : '';
-        if (!origin || allowedOrigins.has(normalized)) return cb(null, true);
+        if (!origin || allowedOrigins.has(origin)) return cb(null, true);
         return cb(new Error('Origin not allowed by CORS'));
       },
       credentials: true,
@@ -58,10 +48,6 @@ export function createApp({ silent = false } = {}) {
   app.use(express.json({ limit: '2mb' }));
   if (!silent) app.use(morgan('dev'));
   app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
-
-  app.get('/', (_req, res) => {
-    res.json({ status: 'ok', service: 'Mumbai WRMS API', health: '/api/health' });
-  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'Mumbai WRMS API', timestamp: new Date().toISOString() });

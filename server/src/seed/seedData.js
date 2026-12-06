@@ -169,86 +169,6 @@ function daysAgo(days) {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 }
 
-const CONSERVATION_TIPS_SEED = [
-  {
-    title: 'Install Dual-Flush & Low-Flow Aerators in Housing Societies',
-    category: 'Housing Society',
-    summary: 'Simple tap aerators and dual-flush cisterns reduce daily domestic draw by 25–40% without pressure loss.',
-    body: 'Co-operative housing societies across Mumbai can audit common-area taps, install 4–6 LPM aerators in kitchen and washbasin faucets, and retrofit older single-flush toilets with dual-flush mechanisms.',
-    active: true,
-  },
-  {
-    title: 'Inspect Underground Sump & Overhead Tank Float Valves Monthly',
-    category: 'Leak Prevention',
-    summary: 'Faulty float valves cause silent overnight tank overflows—one of Mumbai’s largest avoidable domestic losses.',
-    body: 'Society maintenance staff should inspect ball-cock / float valves on both underground suction tanks and terrace overhead tanks every month, and install high-level overflow alarm bells.',
-    active: true,
-  },
-  {
-    title: 'Monsoon Rooftop Rainwater Harvesting for Recharge & Flushing',
-    category: 'Rainwater Harvesting',
-    summary: 'Mumbai receives intense seasonal monsoon rainfall; capturing rooftop runoff reduces borewell stress.',
-    body: 'Direct clean terrace rainwater through a first-flush diverter and sand-gravel filter into recharge pits or dedicated non-potable storage tanks for gardening and common-area washing.',
-    active: true,
-  },
-  {
-    title: 'Reuse RO Reject & Vegetable-Wash Water Responsibly',
-    category: 'Household',
-    summary: 'Collect RO reject water and kitchen rinse water for mopping floors, balcony cleaning, and watering plants.',
-    body: 'RO purifiers discard 2–3 litres per litre purified. Placing a clean bucket beneath the reject outlet provides ready non-potable water for household cleaning.',
-    active: true,
-  },
-];
-
-export async function initProductionReference() {
-  let config = await SystemConfig.findOne({ key: 'thresholds' });
-  if (!config) {
-    config = await SystemConfig.create({
-      key: 'thresholds',
-      sourceNormalMinPct: 50,
-      sourceWarningMinPct: 30,
-      staleReadingDays: 14,
-      complaintSlaDays: 7,
-      qualityRanges: { phMin: 6.5, phMax: 8.5, turbidityMax: 5.0, tdsMax: 500 },
-      rainfallSummaryNote: 'Weather rainfall context provided by Open-Meteo (not a direct reservoir inflow sensor).',
-    });
-  }
-
-  if ((await AdminZone.countDocuments()) === 0) {
-    await AdminZone.insertMany(ZONES_SEED);
-  }
-  if ((await Ward.countDocuments()) === 0) {
-    await Ward.insertMany(WARDS_SEED);
-  }
-  if ((await WaterSource.countDocuments()) === 0) {
-    await WaterSource.insertMany(SOURCES_SEED);
-  }
-  if ((await ConservationTip.countDocuments()) === 0) {
-    await ConservationTip.insertMany(CONSERVATION_TIPS_SEED);
-  }
-
-  const initEmail = (process.env.ADMIN_INIT_EMAIL || '').trim().toLowerCase();
-  const initPass = process.env.ADMIN_INIT_PASSWORD || '';
-  const initName = (process.env.ADMIN_INIT_NAME || 'Municipal Administrator').trim();
-  if (initEmail && initPass.length >= 8) {
-    const existingAdmin = await User.findOne({ email: initEmail }).select('_id').lean();
-    if (!existingAdmin) {
-      const passwordHash = await bcrypt.hash(initPass, 10);
-      await User.create({
-        name: initName,
-        email: initEmail,
-        passwordHash,
-        role: 'admin',
-        assignedZones: [],
-        assignedWards: [],
-      });
-      console.log(`Initial production admin ensured for ${initEmail}.`);
-    }
-  }
-
-  return { seeded: true, mode: 'production-reference', config };
-}
-
 export async function ensureRequiredUsers() {
   const defaults = [
     {
@@ -294,11 +214,6 @@ export async function ensureRequiredUsers() {
 }
 
 export async function ensureSeeded() {
-  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_ACCOUNTS !== 'true') {
-    await initProductionReference();
-    return { seeded: false, message: 'Production reference initialization ensured (demo credentials skipped).' };
-  }
-
   const existingSources = await WaterSource.countDocuments();
   if (existingSources > 0) {
     await ensureRequiredUsers();
@@ -636,9 +551,40 @@ export async function ensureSeeded() {
   await Complaint.insertMany(complaintsSeed);
   await syncComplaintSlaAlerts();
 
-  await ConservationTip.insertMany(
-    CONSERVATION_TIPS_SEED.map((tip) => ({ ...tip, updatedBy: admin._id }))
-  );
+  await ConservationTip.insertMany([
+    {
+      title: 'Install Dual-Flush & Low-Flow Aerators in Housing Societies',
+      category: 'Housing Society',
+      summary: 'Simple tap aerators and dual-flush cisterns reduce daily domestic draw by 25–40% without pressure loss.',
+      body: 'Co-operative housing societies across Mumbai can audit common-area taps, install 4–6 LPM aerators in kitchen and washbasin faucets, and retrofit older single-flush toilets with dual-flush mechanisms.',
+      active: true,
+      updatedBy: admin._id,
+    },
+    {
+      title: 'Inspect Underground Sump & Overhead Tank Float Valves Monthly',
+      category: 'Leak Prevention',
+      summary: 'Faulty float valves cause silent overnight tank overflows—one of Mumbai’s largest avoidable domestic losses.',
+      body: 'Society maintenance staff should inspect ball-cock / float valves on both underground suction tanks and terrace overhead tanks every month, and install high-level overflow alarm bells.',
+      active: true,
+      updatedBy: admin._id,
+    },
+    {
+      title: 'Monsoon Rooftop Rainwater Harvesting for Recharge & Flushing',
+      category: 'Rainwater Harvesting',
+      summary: 'Mumbai receives intense seasonal monsoon rainfall; capturing rooftop runoff reduces borewell stress.',
+      body: 'Direct clean terrace rainwater through a first-flush diverter and sand-gravel filter into recharge pits or dedicated non-potable storage tanks for gardening and common-area washing.',
+      active: true,
+      updatedBy: admin._id,
+    },
+    {
+      title: 'Reuse RO Reject & Vegetable-Wash Water Responsibly',
+      category: 'Household',
+      summary: 'Collect RO reject water and kitchen rinse water for mopping floors, balcony cleaning, and watering plants.',
+      body: 'RO purifiers discard 2–3 litres per litre purified. Placing a clean bucket beneath the reject outlet provides ready non-potable water for household cleaning.',
+      active: true,
+      updatedBy: admin._id,
+    },
+  ]);
 
   console.log('Seed complete.');
   return { seeded: true, message: 'Demo Mumbai dataset seeded successfully.' };

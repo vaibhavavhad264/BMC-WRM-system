@@ -37,7 +37,6 @@ const complaintSchema = new mongoose.Schema(
       lng: { type: Number, default: null },
     },
     photoUrl: { type: String, default: null },
-    photoFileId: { type: mongoose.Schema.Types.ObjectId, default: null },
     status: {
       type: String,
       enum: ['Submitted', 'Verified', 'In Progress', 'Resolved', 'Rejected'],

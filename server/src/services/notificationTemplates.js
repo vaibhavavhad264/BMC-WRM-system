@@ -76,8 +76,7 @@ const APP_STRINGS = {
 export function renderHtmlEmail({ lang = 'en', recipientName, subject, heading, bodyText, refCode, status, wardCode, actionUrl, actionLabel }) {
   const l = ['en', 'hi', 'mr'].includes(lang) ? lang : 'en';
   const s = APP_STRINGS[l];
-  const rawBase = process.env.APP_BASE_URL || process.env.CLIENT_URL || process.env.CLIENT_ORIGIN || 'http://localhost:5173';
-  const baseUrl = rawBase.split(',')[0].trim().replace(/\/+$/, '');
+  const baseUrl = process.env.APP_BASE_URL || process.env.CLIENT_ORIGIN || 'http://localhost:5173';
   const fullActionUrl = actionUrl?.startsWith('http') ? actionUrl : `${baseUrl}${actionUrl || '/dashboard'}`;
   const localizedStatus = status ? (STATUS_LABELS[l]?.[status] || status) : '';
 

@@ -1,12 +1,9 @@
-import dns from 'node:dns';
 import dotenv from 'dotenv';
 import { connectDB } from './config/db.js';
 import { ensureSeeded } from './seed/seedData.js';
 import { createApp } from './app.js';
 import { ensureMlServiceRunning } from './services/mlService.js';
 
-// Prefer IPv4 DNS resolution to prevent IPv6 connect timeouts in cloud containers
-dns.setDefaultResultOrder('ipv4first');
 dotenv.config();
 
 const app = createApp();
