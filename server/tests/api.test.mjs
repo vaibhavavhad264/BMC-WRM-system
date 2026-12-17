@@ -130,21 +130,45 @@ test('3. End-to-End Complaint Workflow, RBAC, Privacy & Invalid Transitions', as
   );
   assert.equal(officerPost.status, 403);
 
-  // Citizen submits complaint
-  const created = await req(
-    'POST',
-    '/complaints',
-    {
-      category: 'pipeline_leakage',
-      wardCode: 'G/N',
-      locality: 'Dadar TT Circle',
-      description: 'Automated test pipeline leak report',
-    },
-    citizenToken
-  );
+  // Citizen submits complaint with GridFS photo upload
+  const pngBytes = new Uint8Array([
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83,
+    222, 0, 0, 0, 12, 73, 68, 65, 84, 8, 215, 99, 248, 15, 4, 0, 9, 251, 3, 253, 160, 139, 131, 41, 0, 0, 0, 0, 73, 69,
+    78, 68, 174, 66, 96, 130,
+  ]);
+  const fd = new FormData();
+  fd.append('category', 'pipeline_leakage');
+  fd.append('wardCode', 'G/N');
+  fd.append('locality', 'Dadar TT Circle');
+  fd.append('description', 'Automated test pipeline leak report');
+  fd.append('photo', new Blob([pngBytes], { type: 'image/png' }), 'leak.png');
+
+  const createdRaw = await fetch(`${baseUrl}/complaints`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${citizenToken}` },
+    body: fd,
+  });
+  const created = { status: createdRaw.status, data: await createdRaw.json() };
   assert.equal(created.status, 201);
   assert.match(created.data.complaint.complaintCode, /^MWC-/);
+  assert.equal(created.data.complaint.photoUrl, `/api/complaints/${created.data.complaint._id}/photo`);
   createdComplaintId = created.data.complaint._id;
+
+  // Owner & officer can fetch stored photo; other citizens & anonymous users are denied
+  const ownerPhoto = await fetch(`${baseUrl}/complaints/${createdComplaintId}/photo`, {
+    headers: { Authorization: `Bearer ${citizenToken}` },
+  });
+  assert.equal(ownerPhoto.status, 200);
+  assert.equal(ownerPhoto.headers.get('content-type'), 'image/png');
+  await ownerPhoto.arrayBuffer();
+
+  const otherPhoto = await fetch(`${baseUrl}/complaints/${createdComplaintId}/photo`, {
+    headers: { Authorization: `Bearer ${citizen2Token}` },
+  });
+  assert.equal(otherPhoto.status, 403);
+
+  const anonPhoto = await fetch(`${baseUrl}/complaints/${createdComplaintId}/photo`);
+  assert.equal(anonPhoto.status, 401);
 
   // Another citizen cannot access private complaint detail
   const otherAccess = await req('GET', `/complaints/${createdComplaintId}`, null, citizen2Token);
@@ -349,14 +373,18 @@ test('6. ML Endpoints & Graceful Offline Fallback (Mocked FastAPI, 0 SMS/Email)'
     assert.equal(disabledDemand.status, 200);
     assert.equal(disabledDemand.data.available, false);
 
-    // 6b. Mocked FastAPI response through Express proxy endpoints
+    // 6b. Mocked FastAPI response through Express proxy endpoints (with X-API-Key guard)
     process.env.ML_ENABLED = 'true';
     process.env.ML_SERVICE_URL = 'http://127.0.0.1:8000';
+    process.env.ML_SERVICE_API_KEY = 'ci-test-ml-secret';
     global.fetch = async (url, opts) => {
       const target = String(url);
       // Pass local Express API test requests through to the real in-process server
       if (target.includes('/api/')) {
         return origFetch(url, opts);
+      }
+      if (target.includes(':8000')) {
+        assert.equal(opts?.headers?.['X-API-Key'], 'ci-test-ml-secret');
       }
       if (target.includes('/predict/shortage')) {
         const body = JSON.parse(opts.body);
@@ -442,5 +470,95 @@ test('6. ML Endpoints & Graceful Offline Fallback (Mocked FastAPI, 0 SMS/Email)'
     else process.env.ML_ENABLED = origMlEnabled;
     if (origMlUrl === undefined) delete process.env.ML_SERVICE_URL;
     else process.env.ML_SERVICE_URL = origMlUrl;
+    delete process.env.ML_SERVICE_API_KEY;
   }
+});
+
+test('14. Admin Announcements: Citizen-only broadcast delivers strictly to citizens, plus officer/all and validation', async () => {
+  // Non-admin must be rejected
+  const forbidden = await req(
+    'POST',
+    '/admin/integrations/announce',
+    { targetRole: 'citizen', title: 'Test', message: 'Blocked' },
+    citizenToken
+  );
+  assert.equal(forbidden.status, 403);
+
+  // Invalid targetRole must be rejected
+  const invalid = await req(
+    'POST',
+    '/admin/integrations/announce',
+    { targetRole: 'invalid_role', title: 'Test', message: 'Invalid' },
+    adminToken
+  );
+  assert.equal(invalid.status, 400);
+
+  // Citizen-only broadcast
+  const citizenTitle = 'Citizen Water Supply Advisory';
+  const citizenMsg = 'Scheduled valve maintenance in Ward G/N tomorrow 10 AM - 12 PM.';
+  const resCitizen = await req(
+    'POST',
+    '/admin/integrations/announce',
+    { targetRole: 'citizen', title: citizenTitle, message: citizenMsg },
+    adminToken
+  );
+  assert.equal(resCitizen.status, 200);
+  assert.equal(resCitizen.data.targetRole, 'citizen');
+  assert.ok(resCitizen.data.recipientCount >= 2); // seeded citizen + newly registered citizen2
+
+  // Citizen receives the notification; officer does NOT receive the citizen-only notification
+  const cNotifs = await req('GET', '/notifications', null, citizenToken);
+  assert.equal(cNotifs.status, 200);
+  assert.ok(cNotifs.data.notifications.some((n) => n.title === citizenTitle && n.message === citizenMsg));
+
+  const c2Notifs = await req('GET', '/notifications', null, citizen2Token);
+  assert.equal(c2Notifs.status, 200);
+  assert.ok(c2Notifs.data.notifications.some((n) => n.title === citizenTitle && n.message === citizenMsg));
+
+  const oNotifsBefore = await req('GET', '/notifications', null, officerToken);
+  assert.equal(oNotifsBefore.status, 200);
+  assert.equal(
+    oNotifsBefore.data.notifications.some((n) => n.title === citizenTitle),
+    false
+  );
+
+  // Officer-only broadcast
+  const officerTitle = 'Officer Field Inspection Dispatch';
+  const resOfficer = await req(
+    'POST',
+    '/admin/integrations/announce',
+    { targetRole: 'officer', title: officerTitle, message: 'Inspect Bhatsa intake telemetry.' },
+    adminToken
+  );
+  assert.equal(resOfficer.status, 200);
+  assert.equal(resOfficer.data.targetRole, 'officer');
+
+  const oNotifsAfter = await req('GET', '/notifications', null, officerToken);
+  assert.ok(oNotifsAfter.data.notifications.some((n) => n.title === officerTitle));
+
+  const cNotifsAfterOfficer = await req('GET', '/notifications', null, citizenToken);
+  assert.equal(
+    cNotifsAfterOfficer.data.notifications.some((n) => n.title === officerTitle),
+    false
+  );
+
+  // All-users broadcast
+  const allTitle = 'Citywide Monsoon Preparedness Notice';
+  const resAll = await req(
+    'POST',
+    '/admin/integrations/announce',
+    { targetRole: 'all', title: allTitle, message: 'All reservoirs monitored 24x7.' },
+    adminToken
+  );
+  assert.equal(resAll.status, 200);
+  assert.equal(resAll.data.targetRole, 'all');
+
+  const [cAll, oAll, aAll] = await Promise.all([
+    req('GET', '/notifications', null, citizenToken),
+    req('GET', '/notifications', null, officerToken),
+    req('GET', '/notifications', null, adminToken),
+  ]);
+  assert.ok(cAll.data.notifications.some((n) => n.title === allTitle));
+  assert.ok(oAll.data.notifications.some((n) => n.title === allTitle));
+  assert.ok(aAll.data.notifications.some((n) => n.title === allTitle));
 });

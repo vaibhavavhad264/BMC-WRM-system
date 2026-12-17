@@ -434,8 +434,16 @@
     "lastNotif": "अंतिम भेजी गई सूचना",
     "recentErrors": "हालिया त्रुटियाँ (सुरक्षित)",
     "noErrors": "कोई हालिया त्रुटि दर्ज नहीं है।",
-    "announceTitle": "अधिकारियों को सूचना भेजें",
-    "announceBtn": "सभी अधिकारियों को भेजें"
+    "announceTitle": "सूचना / घोषणा भेजें",
+    "announceTarget": "लक्षित उपयोगकर्ता",
+    "audienceCitizen": "केवल नागरिक",
+    "audienceOfficer": "केवल अधिकारी",
+    "audienceAll": "सभी उपयोगकर्ता (नागरिक, अधिकारी और एडमिन)",
+    "announceSubjectLabel": "शीर्षक",
+    "announceMessageLabel": "संदेश",
+    "announceBtn": "सभी अधिकारियों को भेजें",
+    "announceBtnCitizen": "केवल नागरिकों को भेजें",
+    "announceBtnAll": "सभी उपयोगकर्ताओं को भेजें"
   },
   "ml": {
     "shortageCardTitle": "आगामी जल-कमी जोखिम",

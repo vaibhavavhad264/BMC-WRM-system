@@ -164,26 +164,46 @@ router.post('/test-sms', requireAuth, requireRole('admin'), testLimiter, async (
   }
 });
 
-// POST /api/admin/integrations/announce — Admin announcement to Officers
+const ANNOUNCE_AUDIENCES = {
+  officer: { roles: ['officer'], label: 'active officers' },
+  citizen: { roles: ['citizen'], label: 'active citizens' },
+  all: { roles: ['citizen', 'officer', 'admin'], label: 'all active users' },
+};
+
+// POST /api/admin/integrations/announce — Admin announcement to Officers, Citizens, or All Users
 router.post('/announce', requireAuth, requireRole('admin'), testLimiter, async (req, res, next) => {
   try {
-    const { title, message } = req.body;
-    if (!title || !message) {
+    const trimmedTitle = String(req.body.title || '').trim();
+    const trimmedMessage = String(req.body.message || '').trim();
+    const targetRole = String(req.body.targetRole || 'officer').trim().toLowerCase();
+
+    if (!trimmedTitle || !trimmedMessage) {
       return res.status(400).json({ message: 'Announcement title and message are required.' });
     }
-    await notifyRoleUsers(['officer'], () => ({
+
+    const audience = ANNOUNCE_AUDIENCES[targetRole];
+    if (!audience) {
+      return res.status(400).json({ message: 'Invalid target audience. Allowed values: citizen, officer, all.' });
+    }
+
+    const recipientCount = await notifyRoleUsers(audience.roles, () => ({
       category: 'system',
       eventType: 'generic',
-      data: { title: String(title).trim(), message: String(message).trim() },
+      data: { title: trimmedTitle, message: trimmedMessage },
       link: '/notifications',
     }));
+
     await recordAudit({
       action: 'ADMIN_ANNOUNCEMENT',
       entityType: 'Notification',
-      summary: `Sent officer announcement: ${String(title).trim()}`,
+      summary: `Sent ${targetRole} announcement (${recipientCount} recipients): ${trimmedTitle}`,
       user: req.user,
     });
-    res.json({ message: 'Announcement dispatched to active officers.' });
+    res.json({
+      message: `Announcement dispatched to ${audience.label} (${recipientCount} recipients).`,
+      targetRole,
+      recipientCount,
+    });
   } catch (err) {
     next(err);
   }

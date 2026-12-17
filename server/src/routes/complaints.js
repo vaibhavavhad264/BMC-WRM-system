@@ -1,4 +1,7 @@
 import express from 'express';
+import mongoose from 'mongoose';
+import { Readable } from 'node:stream';
+import path from 'node:path';
 import Complaint from '../models/Complaint.js';
 import Ward from '../models/Ward.js';
 import User from '../models/User.js';
@@ -8,6 +11,25 @@ import { recordAudit } from '../utils/audit.js';
 import { dispatchNotification, notifyRoleUsers } from '../services/notificationService.js';
 
 const router = express.Router();
+
+function getPhotoBucket() {
+  return new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
+    bucketName: 'complaint_photos',
+  });
+}
+
+async function saveBufferToGridFs(file, filename) {
+  const bucket = getPhotoBucket();
+  return new Promise((resolve, reject) => {
+    const uploadStream = bucket.openUploadStream(filename, {
+      contentType: file.mimetype || 'image/jpeg',
+    });
+    Readable.from(file.buffer)
+      .pipe(uploadStream)
+      .on('error', reject)
+      .on('finish', () => resolve(uploadStream.id));
+  });
+}
 
 const ALLOWED_TRANSITIONS = {
   Submitted: ['Verified', 'Rejected'],
@@ -81,6 +103,37 @@ router.get('/', requireAuth, async (req, res, next) => {
   }
 });
 
+// GET /api/complaints/:id/photo — Authenticated & role-scoped complaint photo stream from GridFS
+router.get('/:id/photo', requireAuth, async (req, res, next) => {
+  try {
+    const complaint = await Complaint.findById(req.params.id)
+      .select('citizenId photoFileId photoUrl')
+      .lean();
+    if (!complaint) return res.status(404).json({ message: 'Complaint not found.' });
+
+    if (req.user.role === 'citizen' && String(complaint.citizenId) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'You can only view photos from your own complaints.' });
+    }
+    if (!complaint.photoFileId) {
+      return res.status(404).json({ message: 'No photograph attached to this complaint.' });
+    }
+
+    const bucket = getPhotoBucket();
+    const files = await bucket.find({ _id: complaint.photoFileId }).toArray();
+    if (!files.length) {
+      return res.status(404).json({ message: 'Complaint photograph not found in storage.' });
+    }
+
+    res.set('Content-Type', files[0].contentType || 'image/jpeg');
+    res.set('Cache-Control', 'private, max-age=3600');
+    const downloadStream = bucket.openDownloadStream(complaint.photoFileId);
+    downloadStream.on('error', (err) => next(err));
+    downloadStream.pipe(res);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/complaints/:id
 router.get('/:id', requireAuth, async (req, res, next) => {
   try {
@@ -127,9 +180,19 @@ router.post(
       const parsedLat = lat !== undefined && lat !== '' && lat !== null ? Number(lat) : null;
       const parsedLng = lng !== undefined && lng !== '' && lng !== null ? Number(lng) : null;
 
-      const photoUrl = req.file ? `/uploads/${req.file.filename}` : null;
+      const complaintId = new mongoose.Types.ObjectId();
+      let photoFileId = null;
+      let photoUrl = null;
+
+      if (req.file?.buffer) {
+        const ext = path.extname(req.file.originalname || '').toLowerCase() || '.jpg';
+        const safeName = `complaint-${complaintCode}${ext}`;
+        photoFileId = await saveBufferToGridFs(req.file, safeName);
+        photoUrl = `/api/complaints/${complaintId}/photo`;
+      }
 
       const complaint = await Complaint.create({
+        _id: complaintId,
         complaintCode,
         citizenId: req.user._id,
         category,
@@ -142,6 +205,7 @@ router.post(
           lng: Number.isFinite(parsedLng) ? parsedLng : null,
         },
         photoUrl,
+        photoFileId,
         status: 'Submitted',
         statusHistory: [
           {

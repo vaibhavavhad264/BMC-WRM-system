@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { CloudRain, Mail, MessageSquare, Database, Send, RefreshCw, Megaphone } from 'lucide-react';
 import api from '../services/api';
 import DashboardLayout from '../layouts/DashboardLayout';
-import { Badge, Button, Card, CardBody, CardHeader, Input, Textarea } from '../components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, Input, Select, Textarea } from '../components/ui';
 import { formatDate } from '../utils/formatters';
 
 export default function IntegrationsPage() {
@@ -15,9 +15,12 @@ export default function IntegrationsPage() {
   const [testPhone, setTestPhone] = useState('');
   const [testFeedback, setTestFeedback] = useState(null);
 
+  const [announceTarget, setAnnounceTarget] = useState('citizen');
   const [announceTitle, setAnnounceTitle] = useState('');
   const [announceBody, setAnnounceBody] = useState('');
   const [announceMsg, setAnnounceMsg] = useState('');
+  const [announceErr, setAnnounceErr] = useState('');
+  const [sendingAnnounce, setSendingAnnounce] = useState(false);
 
   const loadStatus = useCallback(async () => {
     setLoading(true);
@@ -80,14 +83,30 @@ export default function IntegrationsPage() {
   const sendAnnouncement = async (e) => {
     e.preventDefault();
     setAnnounceMsg('');
-    const res = await api.post('/admin/integrations/announce', {
-      title: announceTitle,
-      message: announceBody,
-    });
-    setAnnounceTitle('');
-    setAnnounceBody('');
-    setAnnounceMsg(res.data.message);
+    setAnnounceErr('');
+    setSendingAnnounce(true);
+    try {
+      const res = await api.post('/admin/integrations/announce', {
+        targetRole: announceTarget,
+        title: announceTitle,
+        message: announceBody,
+      });
+      setAnnounceTitle('');
+      setAnnounceBody('');
+      setAnnounceMsg(res.data.message);
+    } catch (err) {
+      setAnnounceErr(err.response?.data?.message || 'Failed to send announcement.');
+    } finally {
+      setSendingAnnounce(false);
+    }
   };
+
+  const announceSubmitLabel =
+    announceTarget === 'citizen'
+      ? t('integrations.announceBtnCitizen')
+      : announceTarget === 'all'
+      ? t('integrations.announceBtnAll')
+      : t('integrations.announceBtn');
 
   return (
     <DashboardLayout
@@ -278,7 +297,7 @@ export default function IntegrationsPage() {
             </CardBody>
           </Card>
 
-          {/* Officer Announcement */}
+          {/* Announcement Broadcast */}
           <Card className="md:col-span-2">
             <CardHeader title={t('integrations.announceTitle')} />
             <CardBody>
@@ -287,22 +306,39 @@ export default function IntegrationsPage() {
                   {announceMsg}
                 </div>
               )}
+              {announceErr && (
+                <div className="mb-3 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+                  {announceErr}
+                </div>
+              )}
               <form onSubmit={sendAnnouncement} className="space-y-3 max-w-2xl">
+                <Select
+                  id="announce-target"
+                  label={t('integrations.announceTarget')}
+                  value={announceTarget}
+                  onChange={(e) => setAnnounceTarget(e.target.value)}
+                >
+                  <option value="citizen">{t('integrations.audienceCitizen')}</option>
+                  <option value="officer">{t('integrations.audienceOfficer')}</option>
+                  <option value="all">{t('integrations.audienceAll')}</option>
+                </Select>
                 <Input
-                  label="Title"
+                  id="announce-title"
+                  label={t('integrations.announceSubjectLabel')}
                   required
                   value={announceTitle}
                   onChange={(e) => setAnnounceTitle(e.target.value)}
                 />
                 <Textarea
-                  label="Message"
+                  id="announce-body"
+                  label={t('integrations.announceMessageLabel')}
                   required
                   value={announceBody}
                   onChange={(e) => setAnnounceBody(e.target.value)}
                 />
-                <Button type="submit" variant="primary" size="sm">
+                <Button type="submit" variant="primary" size="sm" disabled={sendingAnnounce}>
                   <Megaphone className="h-4 w-4" />
-                  {t('integrations.announceBtn')}
+                  {announceSubmitLabel}
                 </Button>
               </form>
             </CardBody>

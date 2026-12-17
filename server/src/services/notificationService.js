@@ -122,8 +122,12 @@ export async function dispatchNotification({
 export async function notifyRoleUsers(roles, payloadBuilder) {
   try {
     const users = await User.find({ role: { $in: roles }, active: true });
-    await Promise.all(users.map((u) => dispatchNotification({ recipient: u, ...payloadBuilder(u) })));
+    const results = await Promise.all(
+      users.map((u) => dispatchNotification({ recipient: u, ...payloadBuilder(u) }))
+    );
+    return results.filter(Boolean).length;
   } catch (err) {
     console.error('Role notification broadcast error:', err.message);
+    return 0;
   }
 }

@@ -434,8 +434,16 @@
     "lastNotif": "शेवटची पाठवलेली सूचना",
     "recentErrors": "अलीकडील त्रुटी (सुरक्षित)",
     "noErrors": "अलीकडे कोणतीही त्रुटी नोंदलेली नाही.",
-    "announceTitle": "अधिकाऱ्यांना सूचना पाठवा",
-    "announceBtn": "सर्व अधिकाऱ्यांना पाठवा"
+    "announceTitle": "सूचना / घोषणा पाठवा",
+    "announceTarget": "लक्ष्य वापरकर्ते",
+    "audienceCitizen": "फक्त नागरिक",
+    "audienceOfficer": "फक्त अधिकारी",
+    "audienceAll": "सर्व वापरकर्ते (नागरिक, अधिकारी आणि प्रशासक)",
+    "announceSubjectLabel": "शीर्षक",
+    "announceMessageLabel": "संदेश",
+    "announceBtn": "सर्व अधिकाऱ्यांना पाठवा",
+    "announceBtnCitizen": "फक्त नागरिकांना पाठवा",
+    "announceBtnAll": "सर्व वापरकर्त्यांना पाठवा"
   },
   "ml": {
     "shortageCardTitle": "आगामी पाणीटंचाई जोखीम",

@@ -7,6 +7,8 @@ import BrandLogo from '../components/BrandLogo';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import { Button, Input } from '../components/ui';
 
+const SHOW_QUICK_ROLES = import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
+
 const QUICK_ROLES = [
   { labelKey: 'Citizen', email: 'aarav.mehta@citizen.demo', pass: 'Demo@123' },
   { labelKey: 'Officer', email: 'priya.kulkarni@waterdept.demo', pass: 'Demo@123' },
@@ -150,27 +152,29 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          {/* Quick Role Access */}
-          <div className="rounded-card border border-line bg-slate-50 p-4 space-y-2.5">
-            <div className="text-xs font-semibold text-navy">{t('auth.quickAccess')}</div>
-            <div className="grid grid-cols-3 gap-2">
-              {QUICK_ROLES.map((acc) => (
-                <button
-                  key={acc.labelKey}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword(acc.pass);
-                    setError('');
-                  }}
-                  className="px-2.5 py-2 rounded-lg border border-line bg-white hover:border-water-500 hover:bg-water-50 text-left transition-colors"
-                >
-                  <div className="text-xs font-semibold text-navy">{t(`roles.${acc.labelKey}`)}</div>
-                  <div className="text-[10px] text-ink-muted truncate">{acc.email}</div>
-                </button>
-              ))}
+          {/* Quick Role Access (Local Development / Opt-In Demo Mode Only) */}
+          {SHOW_QUICK_ROLES && (
+            <div className="rounded-card border border-line bg-slate-50 p-4 space-y-2.5">
+              <div className="text-xs font-semibold text-navy">{t('auth.quickAccess')}</div>
+              <div className="grid grid-cols-3 gap-2">
+                {QUICK_ROLES.map((acc) => (
+                  <button
+                    key={acc.labelKey}
+                    type="button"
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword(acc.pass);
+                      setError('');
+                    }}
+                    className="px-2.5 py-2 rounded-lg border border-line bg-white hover:border-water-500 hover:bg-water-50 text-left transition-colors"
+                  >
+                    <div className="text-xs font-semibold text-navy">{t(`roles.${acc.labelKey}`)}</div>
+                    <div className="text-[10px] text-ink-muted truncate">{acc.email}</div>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <p className="text-xs text-center text-ink-muted">
             {t('auth.newCitizen')}{' '}

@@ -70,6 +70,8 @@ export async function sendEmail({ toEmail, toName, subject, htmlContent }) {
       let msg = err.message || 'Brevo SMTP error';
       if (/535|Authentication failed/i.test(msg)) {
         msg = 'Brevo SMTP auth failed (535): set EMAIL_SMTP_USER to your Brevo SMTP Login (...@smtp-brevo.com) in server/.env, or use a Brevo v3 REST API key (xkeysib-...).';
+      } else if (/525|Unauthorized IP/i.test(msg)) {
+        msg = 'Brevo blocked this computer’s IP address (525 Unauthorized IP). Open https://app.brevo.com/security/authorised_ips and either authorize your current IP or disable IP restriction.';
       }
       await logIntegrationError('brevo', msg);
       return { status: 'failed', error: msg, attempts: 1 };

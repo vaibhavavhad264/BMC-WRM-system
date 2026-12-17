@@ -434,8 +434,16 @@
     "lastNotif": "Last Notification Sent",
     "recentErrors": "Recent Errors (Sanitized)",
     "noErrors": "No recent errors recorded.",
-    "announceTitle": "Send Officer Announcement",
-    "announceBtn": "Send to All Officers"
+    "announceTitle": "Send Notification / Announcement",
+    "announceTarget": "Target Audience",
+    "audienceCitizen": "Citizens Only",
+    "audienceOfficer": "Officers Only",
+    "audienceAll": "All Users (Citizens, Officers & Admins)",
+    "announceSubjectLabel": "Title",
+    "announceMessageLabel": "Message",
+    "announceBtn": "Send to All Officers",
+    "announceBtnCitizen": "Send to Citizens Only",
+    "announceBtnAll": "Send to All Users"
   },
   "ml": {
     "shortageCardTitle": "Upcoming Water-Shortage Risk",
