@@ -1,0 +1,13 @@
+Completed and deployed the Mumbai Water Resource Management System — an independent full-stack civic water monitoring, grievance redressal, and analytics platform built to make urban water tracking and issue resolution more transparent and accessible.
+
+Key highlights:
+• Three role-based portals: Citizen (report issues, track resolution, view 7 reservoirs & weather), Water Department Officer (verify and resolve ward complaints, log reservoir, supply & water-quality observations), and Administrator (manage users, 24 wards, thresholds, analytics reports & notifications).
+• Machine Learning estimates via Python FastAPI & Scikit-learn: Decision Tree Classifier for upcoming water-shortage risk assessment and Linear Regression for city water demand forecasting.
+• Multilingual support across English, Hindi, and Marathi.
+
+Tech Stack: React.js, Tailwind CSS, Recharts, Leaflet & OpenStreetMap, Node.js, Express.js, MongoDB (+ GridFS), Python, FastAPI, Scikit-learn, Open-Meteo API, Brevo Email API, Twilio SMS API — deployed on Vercel, Render, and MongoDB Atlas.
+
+Live Website: https://bmc-wrm-sys.vercel.app
+GitHub Repository: https://github.com/vaibhavavhad264/BMC-WRM-system
+
+#FullStackDevelopment #MERNStack #MachineLearning #Python #FastAPI #ReactJS #NodeJS #MongoDB #SmartCities #PortfolioProject

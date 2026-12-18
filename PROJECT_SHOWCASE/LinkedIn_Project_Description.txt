@@ -1,0 +1,48 @@
+====================================================================
+LINKEDIN PROJECTS SECTION — READY-TO-COPY CONTENT
+====================================================================
+
+Project Name:
+Mumbai Water Resource Management System
+
+Project URL:
+https://bmc-wrm-sys.vercel.app
+
+GitHub Repository URL:
+https://github.com/vaibhavavhad264/BMC-WRM-system
+
+--------------------------------------------------------------------
+Project Description (~132 words):
+--------------------------------------------------------------------
+Designed, built, and deployed the Mumbai Water Resource Management System, an independent full-stack civic web platform for monitoring Mumbai's seven principal water reservoirs, ward-level supply and quality records, and citizen water-grievance workflows. Engineered a RESTful Node.js and Express.js backend with JWT role-based authentication and MongoDB Atlas persistence (including GridFS photograph storage), paired with a responsive React.js frontend supporting English, Hindi, and Marathi accessibility. Integrated a dedicated Python FastAPI and Scikit-learn microservice to provide Decision Tree water-shortage risk estimates and Linear Regression water demand forecasts alongside live Open-Meteo weather context, Leaflet ward maps, and Brevo/Twilio notifications. Deployed the frontend on Vercel and backend/ML microservices on Render with automated API, i18n, and ML test verification. (Independent civic prototype using public reference scales and ML estimates; not affiliated with BMC.)
+
+--------------------------------------------------------------------
+Key Features:
+--------------------------------------------------------------------
+- Role-Based Portals (Citizen, Water Dept. Officer, Administrator) with JWT authentication and audit logging
+- End-to-End Citizen Grievance Workflow with MongoDB GridFS photo uploads, inspection drawer, and status timeline
+- 7 Principal Reservoirs Monitoring, 24-Ward Supply/Consumption Records, and Water-Quality Tracking (pH, turbidity, TDS)
+- Interactive Ward Map (Leaflet & OpenStreetMap), Exportable Analytics Reports (CSV & PDF via Recharts/jsPDF), and Threshold Alerts
+- Machine Learning Estimates via Python FastAPI: Decision Tree Classifier (shortage risk) & Linear Regression (demand forecast)
+- Multilingual UI & Notifications in English, Hindi, and Marathi (Open-Meteo weather, Brevo email, Twilio SMS)
+
+--------------------------------------------------------------------
+Technologies Used:
+--------------------------------------------------------------------
+React.js, Tailwind CSS, Recharts, Leaflet, OpenStreetMap, i18next, Node.js, Express.js, MongoDB, Mongoose, GridFS, Python, FastAPI, Scikit-learn, Pandas, Open-Meteo API, Brevo API, Twilio API, Vercel, Render, MongoDB Atlas
+
+--------------------------------------------------------------------
+Skills to Add (LinkedIn Skills Tags):
+--------------------------------------------------------------------
+Full-Stack Development
+React.js
+Node.js
+Express.js
+MongoDB
+REST APIs
+Python
+FastAPI
+Scikit-learn
+Machine Learning
+Role-Based Access Control (RBAC)
+Cloud Deployment

@@ -10,9 +10,14 @@ const cache = {
 };
 
 function getCacheTtlMs() {
-  const mins = Number(process.env.WEATHER_CACHE_MINUTES || 15);
+  const mins = Number(process.env.WEATHER_CACHE_MINUTES || 30);
   return Math.max(1, mins) * 60 * 1000;
 }
+
+const WEATHER_FETCH_HEADERS = {
+  Accept: 'application/json',
+  'User-Agent': 'Mumbai-WRMS/1.0 (+https://github.com/vaibhavavhad264/BMC-WRM-system)',
+};
 
 export function mapWmoCode(code) {
   const c = Number(code);
@@ -27,29 +32,42 @@ export function mapWmoCode(code) {
 }
 
 async function fetchOpenMeteo(lat, lng, includeHistory = true) {
-  const tz = encodeURIComponent(process.env.WEATHER_TIMEZONE || 'Asia/Kolkata');
+  const tz = process.env.WEATHER_TIMEZONE || 'Asia/Kolkata';
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lng),
     current: 'temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max',
-    timezone: process.env.WEATHER_TIMEZONE || 'Asia/Kolkata',
+    timezone: tz,
     forecast_days: '7',
     ...(includeHistory ? { past_days: '7' } : {}),
   });
 
-  const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}&tz=${tz}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) {
-      throw new Error(`Open-Meteo HTTP ${res.status}`);
+  const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
+  let lastErr;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const res = await fetch(url, { signal: controller.signal, headers: WEATHER_FETCH_HEADERS });
+      if (!res.ok) {
+        const err = new Error(`Open-Meteo HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 1 && err.status !== 429) {
+        await new Promise((r) => setTimeout(r, 800));
+        continue;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
   }
+  throw lastErr;
 }
 
 function normalizeDaily(raw) {
@@ -137,7 +155,7 @@ export async function getMumbaiWeather({ forceRefresh = false } = {}) {
       available: false,
       provider: 'Open-Meteo',
       lastUpdatedAt: null,
-      error: 'Weather service temporarily unavailable.',
+      error: `Weather service temporarily unavailable (${err.message}).`,
     };
   }
 }
@@ -169,11 +187,12 @@ export async function getReservoirWeather({ forceRefresh = false } = {}) {
     });
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
+    const timer = setTimeout(() => controller.abort(), 12000);
     let json;
     try {
       const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`, {
         signal: controller.signal,
+        headers: WEATHER_FETCH_HEADERS,
       });
       if (!res.ok) throw new Error(`Open-Meteo batch HTTP ${res.status}`);
       json = await res.json();

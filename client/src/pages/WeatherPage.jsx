@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw, MapPin } from 'lucide-react';
 import api from '../services/api';
+import { fetchMumbaiWeatherFallback, fetchReservoirWeatherFallback } from '../utils/openMeteoClient';
 import { useAuth } from '../context/AuthContext';
 import DashboardLayout from '../layouts/DashboardLayout';
 import WeatherMonitorSection, { WeatherIcon } from '../components/WeatherMonitorSection';
@@ -17,6 +18,25 @@ export default function WeatherPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const resolveWeatherFallback = async (mumbaiData, reservoirItems) => {
+    let resolvedMumbai = mumbaiData;
+    let resolvedReservoirs = reservoirItems || [];
+
+    if (!resolvedMumbai?.available) {
+      const fb = await fetchMumbaiWeatherFallback().catch(() => null);
+      if (fb) resolvedMumbai = fb;
+    }
+    if (resolvedReservoirs.length === 0) {
+      const srcRes = await api.get('/sources').catch(() => null);
+      const sources = srcRes?.data?.sources || [];
+      if (sources.length > 0) {
+        resolvedReservoirs = await fetchReservoirWeatherFallback(sources).catch(() => []);
+      }
+    }
+    setMumbaiWeather(resolvedMumbai || null);
+    setReservoirWeather(resolvedReservoirs);
+  };
+
   const loadWeather = useCallback(async () => {
     setLoading(true);
     try {
@@ -24,8 +44,7 @@ export default function WeatherPage() {
         api.get('/weather/mumbai'),
         api.get('/weather/reservoirs'),
       ]);
-      setMumbaiWeather(mRes.data);
-      setReservoirWeather(rRes.data.items || []);
+      await resolveWeatherFallback(mRes.data, rRes.data.items);
     } finally {
       setLoading(false);
     }
@@ -40,8 +59,7 @@ export default function WeatherPage() {
     try {
       if (isStaff) {
         const res = await api.post('/weather/refresh');
-        setMumbaiWeather(res.data.mumbai);
-        setReservoirWeather(res.data.reservoirs?.items || []);
+        await resolveWeatherFallback(res.data.mumbai, res.data.reservoirs?.items);
       } else {
         await loadWeather();
       }

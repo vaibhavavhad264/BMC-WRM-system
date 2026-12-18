@@ -254,7 +254,7 @@ export async function ensureRequiredUsers() {
     {
       name: 'Sanjay Patil (Municipal Admin)',
       email: 'admin@mumbaiwrms.demo',
-      pass: 'Admin@123',
+      pass: 'PassSPIT@123',
       role: 'admin',
       assignedZones: [],
       assignedWards: [],
@@ -317,7 +317,7 @@ export async function ensureSeeded() {
     rainfallSummaryNote: 'Weather rainfall context provided by Open-Meteo (not a direct reservoir inflow sensor).',
   });
 
-  const adminHash = await bcrypt.hash('Admin@123', 10);
+  const adminHash = await bcrypt.hash('PassSPIT@123', 10);
   const demoHash = await bcrypt.hash('Demo@123', 10);
 
   const [admin, officer1, officer2, citizen1, citizen2] = await User.create([

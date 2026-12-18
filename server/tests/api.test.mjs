@@ -93,7 +93,7 @@ test('1. Auth: Citizen registration prevents role escalation & login works for a
 
   const aLogin = await req('POST', '/auth/login', {
     email: 'admin@mumbaiwrms.demo',
-    password: 'Admin@123',
+    password: 'PassSPIT@123',
   });
   assert.equal(aLogin.status, 200);
   assert.equal(aLogin.data.user.role, 'admin');

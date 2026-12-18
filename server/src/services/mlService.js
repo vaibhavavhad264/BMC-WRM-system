@@ -131,6 +131,11 @@ async function fetchFastApi(path, method, body) {
       throw err;
     }
     return await res.json();
+  } catch (err) {
+    if (err.cause?.code && !String(err.message || '').includes(err.cause.code)) {
+      err.message = `${err.message} (${err.cause.code})`;
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }

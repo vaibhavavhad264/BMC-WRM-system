@@ -43,6 +43,7 @@ import {
   Select,
 } from '../components/ui';
 import { formatDate, formatShortDate, getCategoryLabel } from '../utils/formatters';
+import { fetchMumbaiWeatherFallback } from '../utils/openMeteoClient';
 
 const LINE_COLORS = ['#0284C7', '#0891B2', '#0B2545', '#16A34A', '#F59E0B', '#DC2626', '#6366F1'];
 
@@ -69,7 +70,12 @@ export default function DashboardPage() {
       ]);
       setZones(zRes.data.zones || []);
       setWards(wRes.data.wards || []);
-      setWeather(wxRes.data || null);
+      if (wxRes.data?.available) {
+        setWeather(wxRes.data);
+      } else {
+        const fallback = await fetchMumbaiWeatherFallback().catch(() => null);
+        setWeather(fallback || wxRes.data || null);
+      }
     } catch {
       // ignore
     }

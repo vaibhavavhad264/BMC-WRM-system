@@ -12,7 +12,7 @@ const SHOW_QUICK_ROLES = import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO
 const QUICK_ROLES = [
   { labelKey: 'Citizen', email: 'aarav.mehta@citizen.demo', pass: 'Demo@123' },
   { labelKey: 'Officer', email: 'priya.kulkarni@waterdept.demo', pass: 'Demo@123' },
-  { labelKey: 'Admin', email: 'admin@mumbaiwrms.demo', pass: 'Admin@123' },
+  { labelKey: 'Admin', email: 'admin@mumbaiwrms.demo', pass: 'PassSPIT@123' },
 ];
 
 function getDefaultRouteForRole(role) {
